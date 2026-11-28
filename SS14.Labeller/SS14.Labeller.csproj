@@ -34,6 +34,7 @@
     <!-- Serilog's config-driven logging (ReadFrom.Configuration) instantiates sinks and formatters from
          strings in appsettings.json via reflection; root those assemblies so trimming/AOT keeps them. -->
     <ItemGroup>
+      <TrimmerRootAssembly Include="Serilog.Sinks.OpenTelemetry" />
       <TrimmerRootAssembly Include="Serilog.Sinks.Console" />
       <TrimmerRootAssembly Include="SS14.Labeller" />
     </ItemGroup>
