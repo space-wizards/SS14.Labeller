@@ -1,9 +1,9 @@
-﻿using System.Text.RegularExpressions;
-using Microsoft.Extensions.FileSystemGlobbing;
+﻿using Microsoft.Extensions.FileSystemGlobbing;
 using Microsoft.Extensions.Options;
 using SS14.Labeller.Configuration;
 using SS14.Labeller.DiscourseApi;
 using SS14.Labeller.GitHubApi;
+using SS14.Labeller.Helpers;
 using SS14.Labeller.Labelling;
 using SS14.Labeller.Labelling.Labels;
 using SS14.Labeller.Messages;
@@ -12,7 +12,7 @@ using SS14.Labeller.Repository;
 
 namespace SS14.Labeller.Handlers;
 
-public partial class LabelPullRequestHandler(
+public class LabelPullRequestHandler(
     IGitHubApiClient client,
     IDiscourseClient discourseClient,
     IDiscourseTopicsRepository topicsRepository,
@@ -21,35 +21,6 @@ public partial class LabelPullRequestHandler(
 ) : RequestHandlerBase<PullRequestEvent>
 {
     private readonly DiscourseConfig _discourseConfig = config.Value;
-
-    // Regex explanation:
-    // ^ start of new line
-    // ## markdown header symbols
-    // \s+ at least one whitespace character
-    // Breaking Changes
-    // \s* optional white space
-    // \r?\n line break
-    // (?<breakingChanges>.*?) Capture everything inside the section, captured group is named 'breakingChanges'
-    // (?=^##\s|^#\s|\Z) stops when
-    //   ^## next section or
-    //   ^# next higher level section or
-    //   **Changelog** backwards compability for the previously used section header
-    //   \z end of text
-    [GeneratedRegex(@"^##\s+Breaking Changes\s*\r?\n(?<breakingChanges>.*?)(?=^##\s|^#\s|^\*\*Changelog\*\*|\z)", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.IgnoreCase)]
-    private static partial Regex BreakingChangesRegex();
-
-    /// <summary>
-    /// Regex for removing markdown comments before parsing the breaking changes section.
-    /// </summary>
-    [GeneratedRegex(@"<!--.*?-->", RegexOptions.Singleline)]
-    private static partial Regex MarkdownCommentRemovalRegex();
-
-    /// <summary>
-    /// Matches any word character to detect meaningful text content,
-    /// as opposed to only punctuation/whitespace/special symbols.
-    /// </summary>
-    [GeneratedRegex(@"\w")]
-    private static partial Regex MeaningfulContentRegex();
 
     /// <inheritdoc />
     protected override async Task HandleInternal(PullRequestEvent request, CancellationToken ct)
@@ -149,25 +120,7 @@ public partial class LabelPullRequestHandler(
         if(!_discourseConfig.Enable)
             return;
 
-        var prBody = request.PullRequest.Body;
-
-        if (string.IsNullOrWhiteSpace(prBody))
-            return;
-
-        // Remove markdown comments.
-        prBody = MarkdownCommentRemovalRegex().Replace(prBody, string.Empty);
-
-        // Match the breaking changes section.
-        var match = BreakingChangesRegex().Match(prBody);
-
-        if (!match.Success || !match.Groups.TryGetValue("breakingChanges", out var breakingChangesMatch))
-            return; // No breaking changes found.
-
-        string breakingChanges = breakingChangesMatch.Value.Trim();
-
-        // Only post if the breaking changes section contains "actual" content
-        // (word characters or markdown links/images), not just punctuation.
-        if (!MeaningfulContentRegex().IsMatch(breakingChanges))
+        if (!BreakingChangesHelper.TryGetBreakingChanges(request.PullRequest.Body, out var breakingChanges))
             return;
 
         // Create a breaking changes topic.
