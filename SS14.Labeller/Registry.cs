@@ -31,6 +31,10 @@ public static class Registry
         service.AddOptions<GitHubConfig>()
                .Bind(configuration.GetSection(GitHubConfig.Name))
                .ValidateDataAnnotations();
+
+        service.AddOptions<PerRepositoryConfig>()
+               .Bind(configuration.GetSection(PerRepositoryConfig.Name));
+
 #pragma warning restore IL2026
 
         service.ConfigureHttpJsonOptions(options =>
@@ -85,9 +89,10 @@ public static class Registry
 
         service.AddHostedService<DatabaseMigrationApplyingBackgroundService>();
 
-        service.AddSingleton<IReadOnlyDictionary<Type, RequestHandlerBase>>(
+        service.AddSingleton<IReadOnlyDictionary<Type, RequestHandlerBase[]>>(
             sp => sp.GetServices<RequestHandlerBase>()
-                    .ToDictionary(x => x.CanHandleType)
+                    .GroupBy(x => x.CanHandleType)
+                    .ToDictionary(x => x.Key, x => x.ToArray())
         );
     }
 

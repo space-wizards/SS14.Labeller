@@ -1,0 +1,152 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using NUnit.Framework;
+using SS14.Labeller.Configuration;
+using SS14.Labeller.Handlers;
+using SS14.Labeller.Models;
+
+namespace SS14.Labeller.Tests;
+
+public class GitHubWebhookHandlerServiceTests
+{
+    [Test]
+    public async Task Handle_RepositoryIsNotConfigured_DoesNotCallHandlers()
+    {
+        var handler = CreateHandler<IssuesEvent>();
+        var service = CreateService(handler, CreateConfig("other/space-station-14"));
+
+        await service.Handle(CreateEvent(), CancellationToken.None);
+
+        await handler.DidNotReceiveWithAnyArgs().Handle(default!, default);
+    }
+
+    [Test]
+    public async Task Handle_NoHandlersForEventType_DoesNotCallHandlers()
+    {
+        var handler = CreateHandler<PullRequestEvent>();
+        var service = CreateService(handler, CreateConfig("Fildrance/space-station-14"));
+
+        await service.Handle(CreateEvent(), CancellationToken.None);
+
+        await handler.DidNotReceiveWithAnyArgs().Handle(default!, default);
+    }
+
+    [Test]
+    public async Task Handle_HandlerIsBlacklisted_DoesNotCallHandler()
+    {
+        var blacklistedHandler = CreateHandler<BlacklistedIssuesHandler, IssuesEvent>();
+        var allowedHandler = CreateHandler<AllowedIssuesHandler, IssuesEvent>();
+        var service = CreateService(
+            CreateConfig("Fildrance/space-station-14", blacklistedHandler.GetType().Name),
+            blacklistedHandler,
+            allowedHandler
+        );
+
+        await service.Handle(CreateEvent(), CancellationToken.None);
+
+        await blacklistedHandler.DidNotReceiveWithAnyArgs().Handle(default!, default);
+        await allowedHandler.ReceivedWithAnyArgs(1).Handle(default!, default);
+    }
+
+    [Test]
+    public async Task Handle_MultipleHandlers_CallsEachWithEventAndCancellationToken()
+    {
+        var firstHandler = CreateHandler<IssuesEvent>();
+        var secondHandler = CreateHandler<IssuesEvent>();
+        var service = CreateService(
+            CreateConfig("Fildrance/space-station-14"),
+            firstHandler,
+            secondHandler
+        );
+        var @event = CreateEvent();
+        using var cancellationTokenSource = new CancellationTokenSource();
+
+        await service.Handle(@event, cancellationTokenSource.Token);
+
+        await firstHandler.Received(1).Handle(@event, cancellationTokenSource.Token);
+        await secondHandler.Received(1).Handle(@event, cancellationTokenSource.Token);
+    }
+
+    private static RequestHandlerBase CreateHandler<TEvent>() where TEvent : EventBase
+    {
+        return CreateHandler<RequestHandlerBase, TEvent>();
+    }
+
+    private static THandler CreateHandler<THandler, TEvent>()
+        where THandler : RequestHandlerBase
+        where TEvent : EventBase
+    {
+        var handler = Substitute.For<THandler>();
+        handler.CanHandleType.Returns(typeof(TEvent));
+        handler.Handle(Arg.Any<EventBase>(), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+        return handler;
+    }
+
+    #region Factory methods
+
+    
+
+    private static GitHubWebhookHandlerService CreateService(
+        RequestHandlerBase handler,
+        IOptions<PerRepositoryConfig> options
+    )
+    {
+        return CreateService(options, handler);
+    }
+
+    private static GitHubWebhookHandlerService CreateService(
+        IOptions<PerRepositoryConfig> options,
+        params RequestHandlerBase[] handlers
+    )
+    {
+        var handlersByType = handlers.GroupBy(x => x.CanHandleType)
+                                     .ToDictionary(x => x.Key, x => x.ToArray());
+
+        return new GitHubWebhookHandlerService(handlersByType, options);
+    }
+
+    private static IOptions<PerRepositoryConfig> CreateConfig(
+        string repository,
+        params string[] blacklistedHandlers
+    )
+    {
+        return Options.Create(new PerRepositoryConfig
+        {
+            RepositoryHandlingConfigs = new Dictionary<string, SpecificRepositoryHandlingConfig>
+            {
+                [repository] = new()
+                {
+                    BlacklistedHandlers = blacklistedHandlers,
+                },
+            },
+        });
+    }
+
+    private static IssuesEvent CreateEvent()
+    {
+        return new IssuesEvent
+        {
+            Action = "opened",
+            Repository = new GithubRepo
+            {
+                Owner = new User { Login = "Fildrance" },
+                Name = "space-station-14",
+            },
+            Issue = new Issue { Number = 1 },
+        };
+    }
+    #endregion
+
+    #region Stubs
+
+    public abstract class BlacklistedIssuesHandler : RequestHandlerBase;
+
+    public abstract class AllowedIssuesHandler : RequestHandlerBase;
+
+    #endregion
+
+}
