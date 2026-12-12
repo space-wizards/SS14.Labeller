@@ -82,7 +82,15 @@ public static class Registry
         
         service.AddSingleton<RequestHandlerBase, LabelIssueHandler>();
         service.AddSingleton<RequestHandlerBase, LabelPullRequestReviewHandler>();
-        service.AddSingleton<RequestHandlerBase, LabelPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, AddFileSpecificChangesLabelsOnPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, AddReviewRequestedOnPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, AddSizeLabelOnPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, AddTargetBranchOnPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, AddTriagingMissionFailedOnPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, AddUntriagedOnPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, CloseTopicOnDiscourseOnPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, CreateTopicOnDiscourseOnPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, PostBreakingChangesOnPullRequestHandler>();
         service.AddSingleton<GitHubWebhookHandlerService>();
         
         service.AddSingleton<IDiscourseTopicsRepository, DiscourseTopicsRepository>();

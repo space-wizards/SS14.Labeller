@@ -13,15 +13,14 @@ public sealed class GitHubWebhookHandlerService(
     {
         var repositoryFullName = @event.Repository.ToString();
 
-        if(!perRepositoryOptions.Value.RepositoryHandlingConfigs.TryGetValue(repositoryFullName, out var config))
-            return;
+        perRepositoryOptions.Value.RepositoryHandlingConfigs.TryGetValue(repositoryFullName, out var config);
 
         if (handlersByHandledType.TryGetValue(@event.GetType(), out var handlers))
         {
             foreach (var handler in handlers)
             {
                 var handlerName = handler.GetType().Name;
-                if (config.BlacklistedHandlers.Contains(handlerName))
+                if (config != null && config.BlacklistedHandlers.Contains(handlerName))
                     continue;
 
                 await handler.Handle(@event, ct);

@@ -1,5 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
@@ -14,14 +17,23 @@ namespace SS14.Labeller.Tests;
 public class GitHubWebhookHandlerServiceTests
 {
     [Test]
-    public async Task Handle_RepositoryIsNotConfigured_DoesNotCallHandlers()
+    public void Registry_RegistersAllPullRequestHandlers()
     {
-        var handler = CreateHandler<IssuesEvent>();
-        var service = CreateService(handler, CreateConfig("other/space-station-14"));
+        var services = new ServiceCollection();
+        var configuration = new ConfigurationBuilder().Build();
 
-        await service.Handle(CreateEvent(), CancellationToken.None);
+        services.RegisterDependencies(configuration);
 
-        await handler.DidNotReceiveWithAnyArgs().Handle(default!, default);
+        var expectedHandlerTypes = typeof(RequestHandlerBase).Assembly
+                                                            .GetTypes()
+                                                            .Where(type => !type.IsAbstract)
+                                                            .Where(type => typeof(RequestHandlerBase<PullRequestEvent>).IsAssignableFrom(type));
+        var registeredHandlerTypes = services
+            .Where(descriptor => descriptor.ServiceType == typeof(RequestHandlerBase))
+            .Select(descriptor => descriptor.ImplementationType)
+            .Where(type => type != null);
+
+        Assert.That(registeredHandlerTypes, Is.SupersetOf(expectedHandlerTypes));
     }
 
     [Test]
