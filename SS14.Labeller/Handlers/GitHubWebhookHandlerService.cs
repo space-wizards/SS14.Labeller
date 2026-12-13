@@ -13,7 +13,7 @@ public sealed class GitHubWebhookHandlerService(
     {
         var repositoryFullName = @event.Repository.ToString();
 
-        perRepositoryOptions.Value.RepositoryHandlingConfigs.TryGetValue(repositoryFullName, out var config);
+        perRepositoryOptions.Value.TryGetValue(repositoryFullName, out var config);
 
         if (handlersByHandledType.TryGetValue(@event.GetType(), out var handlers))
         {

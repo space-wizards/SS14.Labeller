@@ -8,7 +8,12 @@ using SS14.Labeller.Models;
 
 namespace SS14.Labeller.Handlers;
 
-public class PostBreakingChangesOnPullRequestHandler(IGitHubApiClient client, IDiscourseClient discourseClient, IOptions<DiscourseConfig> config) : RequestHandlerBase<PullRequestEvent>
+public class PostBreakingChangesOnPullRequestHandler(
+    IGitHubApiClient client,
+    IDiscourseClient discourseClient,
+    IOptions<DiscourseConfig> config,
+    IOptions<PerRepositoryConfig> perRepositoryConfig
+) : RequestHandlerBase<PullRequestEvent>
 {
     private readonly DiscourseConfig _discourseConfig = config.Value;
 
@@ -26,7 +31,11 @@ public class PostBreakingChangesOnPullRequestHandler(IGitHubApiClient client, ID
         if (!_discourseConfig.Enable)
             return;
 
-        if (!BreakingChangesHelper.TryGetBreakingChanges(request.PullRequest.Body, out var breakingChanges))
+        var regexes = new BreakingChangesRegexConfig();
+        if (perRepositoryConfig.Value.TryGetValue(repository.ToString(), out var repositoryConfig))
+            regexes = repositoryConfig.BreakingChangesRegexes;
+
+        if (!BreakingChangesHelper.TryGetBreakingChanges(request.PullRequest.Body, regexes, out var breakingChanges))
             return;
 
         // Create a breaking changes topic.

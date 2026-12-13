@@ -10,5 +10,22 @@
     "DiscussionCategoryId": 0,
     "BreakingChangesCategoryId": 1,
     "Url": "https://forum.example.com/"
+  },
+  "PerRepositoryConfig": {
+    "space-wizards/space-station-14": {
+      "BlacklistedHandlers": [],
+      "BreakingChangesRegexes": {
+        "SectionRegexOverride": "^##\\s+Breaking Changes\\s*\\r?\\n(?<breakingChanges>.*?)(?=^##\\s|^#\\s|\\z)",
+        "MarkdownCommentRemovalRegexOverride": "<!--.*?-->",
+        "MeaningfulContentRegexOverride": "[\\p{L}\\p{N}]",
+        "PlaceholderContentRegexOverride": "^(?:none|n\\s*[./]?\\s*a\\.?)[\\s\\p{P}\\p{S}]*$"
+      }
+    }
+  },
+  "Serilog": {
+    "MinimumLevel": {
+      "Default": "Information"
+    },
+    "ConsoleFormatter": "Plain"
   }
 }
