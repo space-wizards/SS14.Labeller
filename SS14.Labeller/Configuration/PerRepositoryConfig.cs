@@ -13,16 +13,6 @@ public class PerRepositoryConfig
 public class SpecificRepositoryHandlingConfig
 {
     /// <summary>
-    /// Labels that should not be added to issues / PRs for specific repository.
-    /// </summary>
-    public string[] BlacklistedLabels { get; set; } = [];
-
-    /// <summary>
-    /// Mapping from source code label name to the one that should actually be assigned for specific repository.
-    /// </summary>
-    public Dictionary<string, string> LabelMappings { get; set; } = new();
-
-    /// <summary>
     /// Handlers that should not be executed for specific repository.
     /// </summary>
     public string[] BlacklistedHandlers { get; set; } = [];
