@@ -55,6 +55,27 @@ public partial class IntegrationTests
     }
     
     [Test]
+    public async Task PullRequestMerge_PlaceholderBreakingChanges_DoesNotCreateTopic()
+    {
+        // Arrange
+        const string fileName = "pull_request_merge_with_na_breaking_changes.json";
+        var requestContent = await CreateRequestContent(fileName, "pull_request");
+
+        // Act
+        var result = await _client.PostAsync("/webhook", requestContent);
+
+        // Assert
+        await _applicationFactory.DiscourseClient
+                                 .DidNotReceive()
+                                 .CreateTopic(
+                                     Arg.Any<int>(),
+                                     Arg.Any<string>(),
+                                     Arg.Any<string>(),
+                                     Arg.Any<CancellationToken>()
+                                 );
+    }
+
+    [Test]
     public async Task PullRequestMerge_ContainsOnlySpecialCharacters_DoesNotCreateTopic()
     {
         // Arrange
