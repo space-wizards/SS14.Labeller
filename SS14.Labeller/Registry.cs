@@ -31,6 +31,10 @@ public static class Registry
         service.AddOptions<GitHubConfig>()
                .Bind(configuration.GetSection(GitHubConfig.Name))
                .ValidateDataAnnotations();
+
+        service.AddOptions<PerRepositoryConfig>()
+               .Bind(configuration.GetSection(PerRepositoryConfig.Name));
+
 #pragma warning restore IL2026
 
         service.ConfigureHttpJsonOptions(options =>
@@ -78,16 +82,25 @@ public static class Registry
         
         service.AddSingleton<RequestHandlerBase, LabelIssueHandler>();
         service.AddSingleton<RequestHandlerBase, LabelPullRequestReviewHandler>();
-        service.AddSingleton<RequestHandlerBase, LabelPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, AddFileSpecificChangesLabelsOnPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, AddReviewRequestedOnPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, AddSizeLabelOnPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, AddTargetBranchOnPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, AddTriagingMissionFailedOnPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, AddUntriagedOnPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, CloseTopicOnDiscourseOnPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, CreateTopicOnDiscourseOnPullRequestHandler>();
+        service.AddSingleton<RequestHandlerBase, PostBreakingChangesOnPullRequestHandler>();
         service.AddSingleton<GitHubWebhookHandlerService>();
         
         service.AddSingleton<IDiscourseTopicsRepository, DiscourseTopicsRepository>();
 
         service.AddHostedService<DatabaseMigrationApplyingBackgroundService>();
 
-        service.AddSingleton<IReadOnlyDictionary<Type, RequestHandlerBase>>(
+        service.AddSingleton<IReadOnlyDictionary<Type, RequestHandlerBase[]>>(
             sp => sp.GetServices<RequestHandlerBase>()
-                    .ToDictionary(x => x.CanHandleType)
+                    .GroupBy(x => x.CanHandleType)
+                    .ToDictionary(x => x.Key, x => x.ToArray())
         );
     }
 

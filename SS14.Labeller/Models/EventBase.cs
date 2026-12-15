@@ -49,6 +49,11 @@ public class GithubRepo
     public required User Owner { get; init; }
 
     public required string Name { get; set; }
+
+    public override string ToString()
+    {
+        return $"{Owner.Login}/{Name}";
+    }
 }
 
 public class User
