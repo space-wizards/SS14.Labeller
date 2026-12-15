@@ -37,6 +37,33 @@ public class GitHubWebhookHandlerServiceTests
     }
 
     [Test]
+    public void Registry_BindsPerRepositoryRegexes()
+    {
+        const string sectionRegex = "^Compatibility:(?<breakingChanges>.*)$";
+        var services = new ServiceCollection();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["PerRepositoryConfig:owner/repository:BreakingChangesRegexes:SectionRegexOverride"] = sectionRegex,
+            })
+            .Build();
+
+        services.RegisterDependencies(configuration);
+        using var provider = services.BuildServiceProvider();
+
+        var repositoryConfig = provider.GetRequiredService<IOptions<PerRepositoryConfig>>().Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(repositoryConfig, Contains.Key("owner/repository"));
+            Assert.That(
+                repositoryConfig["owner/repository"].BreakingChangesRegexes.SectionRegexOverride,
+                Is.EqualTo(sectionRegex)
+            );
+        });
+    }
+
+    [Test]
     public async Task Handle_NoHandlersForEventType_DoesNotCallHandlers()
     {
         var handler = CreateHandler<PullRequestEvent>();
@@ -128,12 +155,9 @@ public class GitHubWebhookHandlerServiceTests
     {
         return Options.Create(new PerRepositoryConfig
         {
-            RepositoryHandlingConfigs = new Dictionary<string, SpecificRepositoryHandlingConfig>
+            [repository] = new SpecificRepositoryHandlingConfig
             {
-                [repository] = new()
-                {
-                    BlacklistedHandlers = blacklistedHandlers,
-                },
+                BlacklistedHandlers = blacklistedHandlers,
             },
         });
     }

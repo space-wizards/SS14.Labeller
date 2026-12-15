@@ -1,4 +1,5 @@
 ﻿using NUnit.Framework;
+using SS14.Labeller.Configuration;
 using SS14.Labeller.Helpers;
 
 namespace SS14.Labeller.Tests.Helpers;
@@ -6,6 +7,7 @@ namespace SS14.Labeller.Tests.Helpers;
 [Category("Unit")]
 public class BreakingChangesHelperTests
 {
+    private readonly BreakingChangesRegexConfig _emptyOverrides = new();
     private const string SectionHeader = "## Breaking changes\r\n";
 
     [TestCase("N/A")]
@@ -47,7 +49,7 @@ public class BreakingChangesHelperTests
         var body = SectionHeader + content;
 
         // Act
-        var result = BreakingChangesHelper.TryGetBreakingChanges(body, out var breakingChanges);
+        var result = BreakingChangesHelper.TryGetBreakingChanges(body, _emptyOverrides, out var breakingChanges);
 
         // Assert
         Assert.That(result, Is.False);
@@ -65,7 +67,7 @@ public class BreakingChangesHelperTests
         var body = SectionHeader + content;
 
         // Act
-        var result = BreakingChangesHelper.TryGetBreakingChanges(body, out var breakingChanges);
+        var result = BreakingChangesHelper.TryGetBreakingChanges(body, _emptyOverrides, out var breakingChanges);
 
         // Assert
         Assert.That(result, Is.True);
@@ -84,7 +86,7 @@ public class BreakingChangesHelperTests
     [TestCase("   ")]
     public void HasMeaningfulContent_PlaceholderContent_ReturnsFalse(string content)
     {
-        Assert.That(BreakingChangesHelper.HasMeaningfulContent(content), Is.False);
+        Assert.That(BreakingChangesHelper.HasMeaningfulContent(content, _emptyOverrides), Is.False);
     }
 
     [TestCase("Removed the old Solutions API.")]
@@ -93,13 +95,13 @@ public class BreakingChangesHelperTests
     [TestCase("`VaporComponent` added to all entities with solution.")]
     public void HasMeaningfulContent_RealContent_ReturnsTrue(string content)
     {
-        Assert.That(BreakingChangesHelper.HasMeaningfulContent(content), Is.True);
+        Assert.That(BreakingChangesHelper.HasMeaningfulContent(content, _emptyOverrides), Is.True);
     }
 
     [Test]
     public void TryGetBreakingChanges_NullBody_ReturnsFalse()
     {
-        var hasBreakingChanges = BreakingChangesHelper.TryGetBreakingChanges(null, out var result);
+        var hasBreakingChanges = BreakingChangesHelper.TryGetBreakingChanges(null, _emptyOverrides, out var result);
 
         Assert.That(hasBreakingChanges, Is.False);
         Assert.That(result, Is.Null);
@@ -112,7 +114,7 @@ public class BreakingChangesHelperTests
         const string body = "## About the PR\r\nNothing to see here.";
 
         // Act
-        var result = BreakingChangesHelper.TryGetBreakingChanges(body, out _);
+        var result = BreakingChangesHelper.TryGetBreakingChanges(body, _emptyOverrides, out _);
 
         // Assert
         Assert.That(result, Is.False);
@@ -125,7 +127,7 @@ public class BreakingChangesHelperTests
         const string body = SectionHeader + "<!-- List any breaking changes. -->\r\n<!-- N/A -->";
 
         // Act
-        var result = BreakingChangesHelper.TryGetBreakingChanges(body, out _);
+        var result = BreakingChangesHelper.TryGetBreakingChanges(body, _emptyOverrides, out _);
 
         // Assert
         Assert.That(result, Is.False);
@@ -138,10 +140,133 @@ public class BreakingChangesHelperTests
         const string body = SectionHeader + "Removed the old LoadMap API.\r\n\r\n**Changelog**\r\n- fix: something";
 
         // Act
-        var result = BreakingChangesHelper.TryGetBreakingChanges(body, out var breakingChanges);
+        var result = BreakingChangesHelper.TryGetBreakingChanges(body, _emptyOverrides,  out var breakingChanges);
 
         // Assert
         Assert.That(result, Is.True);
         Assert.That(breakingChanges, Is.EqualTo("Removed the old LoadMap API."));
+    }
+
+    [Test]
+    public void TryGetBreakingChanges_CustomSectionRegex_ExtractsContent()
+    {
+        var regexes = new BreakingChangesRegexConfig
+        {
+            SectionRegexOverride = @"^Compatibility:\s*(?<breakingChanges>.*?)$",
+        };
+
+        var result = BreakingChangesHelper.TryGetBreakingChanges(
+            "Compatibility:\r\nRemoved the old LoadMap API.",
+            regexes,
+            out var breakingChanges
+        );
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.True);
+            Assert.That(breakingChanges, Is.EqualTo("Removed the old LoadMap API."));
+        });
+    }
+
+    [Test]
+    public void TryGetBreakingChanges_CustomSectionRegex_ExtractsAllBreakingChangeEntries()
+    {
+        const string body = """
+                            ## Release Notes
+                            New feature: Added a new physics API.
+
+                            Breaking Change: Removed the old LoadMap API.
+                            All callers must use the replacement API.
+
+                            Bugfix: Fixed entity anchoring.
+
+                            Breaking Change: Renamed the transform field.
+
+                            Internal: Reworked component storage.
+
+                            ## Migrations
+                            Migration instructions.
+                            """;
+        var regexes = new BreakingChangesRegexConfig
+        {
+            SectionRegexOverride =
+                @"^\s*Breaking Change\s*:\s*(?<breakingChanges>.*?)(?=^\s*(?:New feature|Bugfix|Other|Internal|Breaking Change)\s*:|^##\s|\z)",
+        };
+
+        var result = BreakingChangesHelper.TryGetBreakingChanges(body, regexes, out var breakingChanges);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.True);
+            Assert.That(
+                breakingChanges,
+                Is.EqualTo(
+                    "Removed the old LoadMap API.\nAll callers must use the replacement API.\n\nRenamed the transform field."
+                )
+            );
+        });
+    }
+
+    [Test]
+    public void TryGetBreakingChanges_CustomMarkdownCommentRemovalRegex_RemovesContent()
+    {
+        var regexes = new BreakingChangesRegexConfig
+        {
+            MarkdownCommentRemovalRegexOverride = @"\{\{.*?\}\}",
+        };
+
+        var result = BreakingChangesHelper.TryGetBreakingChanges(
+            SectionHeader + "{{ Remove this }}Removed the old LoadMap API.",
+            regexes,
+            out var breakingChanges
+        );
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.True);
+            Assert.That(breakingChanges, Is.EqualTo("Removed the old LoadMap API."));
+        });
+    }
+
+    [Test]
+    public void TryGetBreakingChanges_CustomMeaningfulContentRegex_RejectsOtherwiseMeaningfulContent()
+    {
+        var regexes = new BreakingChangesRegexConfig
+        {
+            MeaningfulContentRegexOverride = @"^YES$",
+        };
+
+        var result = BreakingChangesHelper.TryGetBreakingChanges(
+            SectionHeader + "No",
+            regexes,
+            out var breakingChanges
+        );
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.False);
+            Assert.That(breakingChanges, Is.Null);
+        });
+    }
+
+    [Test]
+    public void TryGetBreakingChanges_CustomPlaceholderContentRegex_RejectsContent()
+    {
+        var regexes = new BreakingChangesRegexConfig
+        {
+            PlaceholderContentRegexOverride = @"^UNCHANGED$",
+        };
+
+        var result = BreakingChangesHelper.TryGetBreakingChanges(
+            SectionHeader + "UNCHANGED",
+            regexes,
+            out var breakingChanges
+        );
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.False);
+            Assert.That(breakingChanges, Is.Null);
+        });
     }
 }

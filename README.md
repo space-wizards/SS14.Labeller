@@ -39,6 +39,31 @@ To set the port, use the `ASPNETCORE_URLS` environment variable, e.g. `ASPNETCOR
 *BreakingChangesCategoryId*: What category to send new breaking changes Topics in. You can get this by opening the Topic in your browser and the number in the URL is the category ID.\
 *Url*: The Forum URL. Must end with a trailing slash.
 
+#### PerRepositoryConfig
+
+Repositories are configured directly by their `owner/name` key. Each repository may blacklist handlers and override
+the breaking-change parser's regex patterns:
+
+* `BreakingChangesRegexes:SectionRegexOverride`: extracts all content in named `breakingChanges` capture groups.
+  Each meaningful capture is published; captures are joined with a blank line.
+* `BreakingChangesRegexes:MarkdownCommentRemovalRegexOverride`: removes comments before parsing.
+* `BreakingChangesRegexes:MeaningfulContentRegexOverride`: identifies content that is not merely whitespace or punctuation.
+* `BreakingChangesRegexes:PlaceholderContentRegexOverride`: identifies placeholder-only content such as `None` or `N/A`.
+
+Omitted regex patterns retain the built-in defaults. See `appsettings.json.example` for the complete shape.
+Consider looking at tests to ensure you understand how it works correctly.
+
+#### Serilog
+
+The logging pipeline is configured in code (`Logging/SerilogConfiguration.cs`) because the configuration-driven
+Serilog setup (`ReadFrom.Configuration`, `Using`/`WriteTo` sections, formatter `Type` names) relies on reflection and
+breaks Native AOT builds. The following keys are still read from configuration:
+
+*MinimumLevel:Default*: Minimum level to log, e.g. `Information` or `Debug`. Defaults to `Information`.\
+*ConsoleFormatter*: `Plain` (default) or `Json` (newline-delimited JSON, used in `appsettings.Production.json`).
+
+Both can be overridden with the `Serilog__MinimumLevel__Default` and `Serilog__ConsoleFormatter` environment variables.
+
 ## Building
 
 To build the application, use the following command:
